@@ -43,7 +43,7 @@ def test_final_run_requires_freeze_and_uses_only_evaluation_split(
         encoding="utf-8",
     )
     seqmap = tmp_path / "seqmap"
-    seqmap.write_text("0000 empty 0 25\n0001 empty 0 25\n")
+    seqmap.write_text("0000 empty 0 26\n0001 empty 0 26\n")
     labels, regionlet = tmp_path / "gt", tmp_path / "regionlet"
     for directory, score in ((labels, ""), (regionlet, " 0.5")):
         directory.mkdir()
@@ -67,6 +67,8 @@ def test_final_run_requires_freeze_and_uses_only_evaluation_split(
     condition = output / "runs" / "0001" / "p50-burst-l3-s0"
     masks = {path.read_bytes() for path in condition.rglob("mask.json")}
     assert len(masks) == 1
+    rows = json.loads((condition / "rows.json").read_text())
+    assert {row["frames"] for row in rows} == {"16"}
     results = output / "results"
     expected_rows = 54
     assert len((results / "metrics.csv").read_text().splitlines()) == expected_rows + 1

@@ -10,17 +10,17 @@ from sort_gap_study.dataset import (
 )
 
 
-def test_seqmap_includes_last_frame(tmp_path):
+def test_seqmap_uses_frame_count(tmp_path):
     path = tmp_path / "seqmap"
-    path.write_text("0000 empty 000000 000154\n0001 empty 000003 000005\n")
+    path.write_text("0003 empty 000000 000144\n0001 empty 000003 000005\n")
 
-    assert read_seqmap(path) == {"0000": range(155), "0001": range(3, 6)}
+    assert read_seqmap(path) == {"0003": range(144), "0001": range(3, 8)}
 
 
 @pytest.fixture
 def audit_fixture(tmp_path):
     seqmap = tmp_path / "seqmap"
-    seqmap.write_text("0000 empty 000000 000002\n0001 empty 000000 000001\n")
+    seqmap.write_text("0000 empty 000000 000003\n0001 empty 000000 000001\n")
     labels = tmp_path / "label_02"
     regionlet = tmp_path / "det_02"
     for directory in (labels, regionlet):
@@ -54,7 +54,7 @@ def test_audit_rejects_invalid_input_frame(audit_fixture, frame):
 
 def test_audit_requires_configured_sequence_in_seqmap(audit_fixture):
     _, seqmap, _, _ = audit_fixture
-    seqmap.write_text("0000 empty 000000 000002\n")
+    seqmap.write_text("0000 empty 000000 000003\n")
 
     with pytest.raises(ValueError, match="отсутствует последовательность 0001"):
         audit_inputs(*audit_fixture)

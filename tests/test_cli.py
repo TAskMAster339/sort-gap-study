@@ -43,7 +43,7 @@ def test_run_sort_exports_original_frames_and_events(tmp_path):
     frames = range(20, 36)
     naturally_empty = 23
     seqmap = tmp_path / "training.seqmap"
-    seqmap.write_text("0000 empty 20 35\n", encoding="utf-8")
+    seqmap.write_text("0000 empty 20 16\n", encoding="utf-8")
     detections = tmp_path / "0000.txt"
     detections.write_text(
         "".join(
@@ -125,7 +125,7 @@ def test_run_all_uses_same_mask_and_records_provenance(tmp_path):
     assert executable is not None
     config = project / "configs" / "protocol.toml"
     seqmap = tmp_path / "training.seqmap"
-    seqmap.write_text("0000 empty 20 35\n", encoding="utf-8")
+    seqmap.write_text("0000 empty 20 16\n", encoding="utf-8")
     detections = tmp_path / "0000.txt"
     detections.write_text(
         "".join(

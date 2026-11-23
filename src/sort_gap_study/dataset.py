@@ -26,16 +26,19 @@ def read_seqmap(path: Path) -> dict[str, range]:
             if len(fields) != SEQMAP_FIELDS:
                 message = f"{path}:{line_number}: ожидаются четыре поля seqmap."
                 raise ValueError(message)
-            sequence, _, first_field, last_field = fields
+            sequence, _, first_field, count_field = fields
             first = _read_frame(first_field, path, line_number)
-            last = _read_frame(last_field, path, line_number)
-            if not 0 <= first <= last:
-                message = f"{path}:{line_number}: неверный диапазон {first}..{last}."
+            count = _read_frame(count_field, path, line_number)
+            if first < 0 or count <= 0:
+                message = (
+                    f"{path}:{line_number}: неверное начало ({first}) "
+                    f"или число кадров ({count})."
+                )
                 raise ValueError(message)
             if sequence in sequences:
                 message = f"{path}:{line_number}: повтор последовательности {sequence}."
                 raise ValueError(message)
-            sequences[sequence] = range(first, last + 1)
+            sequences[sequence] = range(first, first + count)
     return sequences
 
 

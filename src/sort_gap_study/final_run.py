@@ -6,7 +6,7 @@ import shutil
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,8 +19,13 @@ from sort_gap_study.h1 import write_h1
 from sort_gap_study.h2 import SERIES_LENGTHS, write_h2
 from sort_gap_study.holm import write_holm
 from sort_gap_study.masks import make_burst_mask
+from sort_gap_study.provenance import sha256_file
 from sort_gap_study.runner import TRACKING_METHODS, MaskSpec, RunInputs, run_sort
 from sort_gap_study.summary import summarize_pilot
+
+CONDITION_SCHEMA_VERSION = 1
+SOURCES = ("gt", "regionlet")
+CONTEXT_FILES = ("manifest.json", "mask.json", "protocol.toml")
 
 
 @dataclass(frozen=True)
@@ -69,8 +74,6 @@ def run_final(
     verify_protocol(inputs, manifest)
     snapshot, frozen = _snapshot(inputs, manifest, output)
     verify_protocol(snapshot, frozen)
-    if (output / "results").is_dir():
-        return
     split = load_split(snapshot.config)
     frames = read_seqmap(snapshot.seqmap)
     grid = load_evaluation_grid(snapshot.config)
@@ -84,7 +87,7 @@ def run_final(
     ]
     rows: list[dict[str, object]] = []
     infeasible = []
-    run = partial(_run_condition, snapshot, output)
+    run = partial(_run_condition, snapshot, output, sha256_file(frozen))
     pool = ProcessPoolExecutor(max_workers=workers)
     try:
         completed = zip(tasks, pool.map(run, tasks), strict=True)
@@ -101,7 +104,23 @@ def run_final(
     finally:
         pool.shutdown(cancel_futures=True)
     verify_protocol(snapshot, frozen)
-    _write_analysis(output, rows, infeasible, grid.bootstrap_seed)
+    results = output / "results"
+    if results.is_dir():
+        with (results / "metrics.csv").open(encoding="utf-8", newline="") as file:
+            saved_rows = list(csv.DictReader(file))
+        expected_rows = [
+            {key: "" if value is None else str(value) for key, value in row.items()}
+            for row in rows
+        ]
+        saved_infeasible = json.loads(
+            (results / "infeasible.json").read_text(encoding="utf-8"),
+        )
+        if saved_rows != expected_rows or saved_infeasible != infeasible:
+            raise ValueError(
+                f"{results}: сводка отличается от проверенных условий.",
+            )
+    else:
+        _write_analysis(output, rows, infeasible, grid.bootstrap_seed)
 
 
 def _snapshot(
@@ -149,12 +168,21 @@ def _snapshot(
 def _run_condition(
     inputs: ProtocolInputs,
     output: Path,
+    freeze_sha256: str,
     task: tuple[str, range, Condition],
 ) -> list[dict[str, object]] | str:
     sequence, frames, condition = task
     target = output / "runs" / sequence / condition.name
+    manifest = {
+        "schema_version": CONDITION_SCHEMA_VERSION,
+        "protocol_freeze_sha256": freeze_sha256,
+        "sequence": sequence,
+        "condition": condition.name,
+        "frames": [frames.start, frames.stop],
+        "mask": asdict(condition.mask),
+    }
     if target.exists():
-        return json.loads((target / "rows.json").read_text(encoding="utf-8"))
+        return _read_condition(target, manifest, sequence, condition)
 
     spec = condition.mask
     if spec.kind == "burst":
@@ -182,7 +210,6 @@ def _run_condition(
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".condition-", dir=target.parent) as directory:
         pending = Path(directory) / condition.name
-        rows = []
         for source, detections in (("gt", gt), ("regionlet", regionlet)):
             destination = pending / source
             run_sort(
@@ -200,29 +227,103 @@ def _run_condition(
                 ocsort_checkout=inputs.ocsort_checkout,
             )
             for method in TRACKING_METHODS:
-                path = evaluate_sort(
+                evaluate_sort(
                     destination / method,
                     gt,
                     inputs.trackeval_checkout,
                     evaluation=True,
                 )
-                with path.open(encoding="utf-8", newline="") as file:
-                    (row,) = csv.DictReader(file)
-                rows.append(
-                    {
-                        "condition": condition.name,
-                        "method": method,
-                        "loss_fraction": spec.loss_fraction,
-                        "mask_kind": spec.kind if spec.loss_fraction else "none",
-                        "series_length": spec.series_length
-                        if spec.kind == "burst"
-                        else None,
-                        "seed": spec.seed if spec.loss_fraction else None,
-                        **row,
-                    },
-                )
+        rows = _read_metrics(pending, sequence, condition)
         (pending / "rows.json").write_text(json.dumps(rows), encoding="utf-8")
+        manifest["artifacts"] = _artifact_hashes(pending, sequence)
+        (pending / "condition.json").write_text(
+            json.dumps(manifest, indent=2) + "\n",
+            encoding="utf-8",
+        )
         pending.rename(target)
+    return rows
+
+
+def _artifact_hashes(root: Path, sequence: str) -> dict[str, str]:
+    paths = [Path("rows.json")]
+    for source in SOURCES:
+        paths.extend(Path(source) / name for name in CONTEXT_FILES)
+        for method in TRACKING_METHODS:
+            folder = Path(source) / method
+            paths.extend(
+                folder / name
+                for name in (
+                    *CONTEXT_FILES,
+                    "events.jsonl",
+                    "metrics.csv",
+                    f"predictions/data/{sequence}.txt",
+                )
+            )
+    return {path.as_posix(): sha256_file(root / path) for path in paths}
+
+
+def _read_metrics(
+    root: Path,
+    sequence: str,
+    condition: Condition,
+) -> list[dict[str, object]]:
+    spec = condition.mask
+    rows = []
+    for source in SOURCES:
+        for method in TRACKING_METHODS:
+            path = root / source / method / "metrics.csv"
+            with path.open(encoding="utf-8", newline="") as file:
+                (row,) = csv.DictReader(file)
+            if row.get("sequence") != sequence or row.get("source") != source:
+                raise ValueError(
+                    f"{path}: метрики относятся к другому видео или входу.",
+                )
+            rows.append(
+                {
+                    "condition": condition.name,
+                    "method": method,
+                    "loss_fraction": spec.loss_fraction,
+                    "mask_kind": spec.kind if spec.loss_fraction else "none",
+                    "series_length": spec.series_length
+                    if spec.kind == "burst"
+                    else None,
+                    "seed": spec.seed if spec.loss_fraction else None,
+                    **row,
+                },
+            )
+    return rows
+
+
+def _read_condition(
+    target: Path,
+    expected: dict[str, object],
+    sequence: str,
+    condition: Condition,
+) -> list[dict[str, object]]:
+    try:
+        manifest = json.loads((target / "condition.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("неверный формат манифеста")
+        saved_hashes = manifest.pop("artifacts", None)
+        if manifest != expected:
+            raise ValueError("манифест относится к другой схеме, протоколу или условию")
+        actual_hashes = _artifact_hashes(target, sequence)
+        if not isinstance(saved_hashes, dict):
+            raise ValueError("отсутствуют контрольные суммы артефактов")
+        changed = sorted(
+            path
+            for path in saved_hashes.keys() | actual_hashes.keys()
+            if saved_hashes.get(path) != actual_hashes.get(path)
+        )
+        if changed:
+            raise ValueError("изменены артефакты: " + ", ".join(changed))
+        rows = _read_metrics(target, sequence, condition)
+        if json.loads((target / "rows.json").read_text(encoding="utf-8")) != rows:
+            raise ValueError("rows.json отличается от отдельных CSV метрик")
+    except (OSError, ValueError) as error:
+        raise ValueError(
+            f"{target}: невозможно возобновить условие. {error}",
+        ) from error
     return rows
 
 

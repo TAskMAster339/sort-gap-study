@@ -1,6 +1,64 @@
-# Влияние серийных пропусков наблюдений на SORT и оценка дополнительной ассоциации
+# Влияние структуры пропусков наблюдений на отслеживание автомобилей в KITTI Tracking
 
-## Запуск трекера на настроечном видео
+## Аннотация
+
+При одинаковой доле пропусков трекер может получать наблюдения через равные
+интервалы или оставаться без них несколько кадров подряд. На 14 видео
+KITTI Tracking сравниваются базовый вариант на основе SORT, его модификация
+с дополнительной ассоциацией после паузы и адаптированный OC-SORT.
+В эксперименте использованы эталонные прямоугольники без идентификаторов (GT)
+и детекции Regionlet.
+
+При 50% пропусков серии по три кадра снизили IDF1 базового варианта
+относительно равномерных пропусков на 6,42 процентного пункта для GT
+и на 6,30 для Regionlet. При заданных порогах IDF1 и частоты ложных
+срабатываний увеличение допустимой длины серии за счёт дополнительной
+ассоциации не установлено.
+
+## Материалы исследования
+
+- [Статья (PDF)](docs/article/main.pdf) · [Исходник Typst](docs/article/main.typ)
+- [Отчёт об итоговой оценке](docs/final-results.md) · [Проверка воспроизводимости](docs/final-verification.md)
+- [Материалы итогового прогона на Google Диске](https://drive.google.com/drive/folders/1Yoe2_7tZPSJtJZAaRTqvkyefHuSeXVE8?usp=sharing)
+  Скачайте `START-HERE.md` и `sort-gap-study-review.tar.zst`. Архив содержит
+  снимок входов, маски, прогнозы, журналы, метрики и копию исходного кода
+  в формате Git bundle. SHA-256 указан в [отчёте о проверке](docs/final-verification.md#комплект-для-передачи).
+
+## Установка и запуск
+
+### Установка
+
+Понадобятся Git, uv и Python 3.11. Команды ниже рассчитаны на Bash.
+
+```bash
+git clone https://github.com/TAskMAster339/sort-gap-study.git
+cd sort-gap-study
+uv sync --locked
+uv run --locked sort-gap-study --help
+```
+
+Для запуска OC-SORT и оценки в TrackEval подготовьте закреплённые версии
+обоих репозиториев.
+
+```bash
+mkdir -p external
+git clone --no-checkout https://github.com/noahcao/OC_SORT.git external/OC_SORT
+git -C external/OC_SORT checkout --detach 8462e7e729a93ccd3bd995c0a79a890336cb3a0b
+
+git clone --no-checkout https://github.com/JonathonLuiten/TrackEval.git external/TrackEval
+git -C external/TrackEval checkout --detach 12c8791b303e0a0b50f753af204249e622d0281a
+```
+
+### Входные данные
+
+На [странице KITTI Tracking](https://www.cvlibs.net/datasets/kitti/eval_tracking.php)
+доступны разметка (`label_02`), детекции Regionlet (`det_02`) и комплект
+разработчика с файлом `evaluate_tracking.seqmap.training`. В командах ниже
+замените пути `/path/to/...` на пути к этим файлам и каталогам.
+Для итогового воспроизведения можно использовать снимок входов из архива
+и инструкцию `START-HERE.md`.
+
+### Пробный запуск на одном видео
 
 ```bash
 uv run --locked sort-gap-study run-sort \
@@ -16,14 +74,7 @@ uv run --locked sort-gap-study run-sort \
 Параметр `--method sort-extra` включает второе сопоставление после искусственных
 пропусков. По умолчанию используется базовый вариант на основе SORT (`--method sort`).
 
-Для OC-SORT подготовьте локальную копию репозитория.
-
-```bash
-git clone --no-checkout https://github.com/noahcao/OC_SORT.git external/OC_SORT
-git -C external/OC_SORT checkout --detach 8462e7e729a93ccd3bd995c0a79a890336cb3a0b
-```
-
-Добавьте `--method ocsort` к команде `run-sort`. Путь к другой локальной копии
+Для запуска OC-SORT добавьте `--method ocsort` к команде `run-sort`. Путь к другой локальной копии
 можно передать через `--ocsort-checkout`. Локальная копия в `external/OC_SORT`
 также нужна для тестов `tests/test_ocsort.py`.
 
@@ -52,15 +103,9 @@ seqmap и входных детекций, а также SHA-256 маски. М�
 - `mask.json`, `protocol.toml` и `manifest.json` сохраняют маску, копию
   настроек и сведения о входах и диапазоне кадров.
 
-## Оценка трекера в TrackEval
+### Оценка трекера в TrackEval
 
-Один раз подготовьте локальную копию TrackEval. Можно использовать существующий
-Git-репозиторий и передать его путь через `--trackeval`.
-
-```bash
-git clone --no-checkout https://github.com/JonathonLuiten/TrackEval.git external/TrackEval
-git -C external/TrackEval checkout --detach 12c8791b303e0a0b50f753af204249e622d0281a
-```
+Если TrackEval находится вне `external/TrackEval`, передайте путь через `--trackeval`.
 
 ```bash
 uv run --locked sort-gap-study evaluate-sort \
@@ -77,7 +122,7 @@ uv run --locked sort-gap-study evaluate-sort \
 
 Локальная копия TrackEval также нужна для запуска тестов `tests/test_evaluation.py`.
 
-## Сводка пилота
+### Сводка пилота
 
 ```bash
 uv run --locked sort-gap-study summarize-pilot \
@@ -92,7 +137,7 @@ GT и Regionlet рассчитываются отдельно. Видео с `NG
 `idf1.png` показывает IDF1 в процентах, `fp.png` — среднее число ложных
 срабатываний на видео.
 
-### Парный bootstrap для H1
+#### Парный bootstrap для H1
 
 ```bash
 uv run --locked sort-gap-study analyze-h1 \
@@ -107,7 +152,7 @@ uv run --locked sort-gap-study analyze-h1 \
 Holm. Если пары отсутствуют или хотя бы у одного видео отсутствует одна
 из двух оценок, указываются статус `unavailable` и `p=1`.
 
-### Дискретная граница и запас RFP для H2
+#### Дискретная граница и запас RFP для H2
 
 ```bash
 uv run --locked sort-gap-study analyze-h2 \
@@ -128,7 +173,7 @@ H2 использует полную сетку серий `1, 2, 3, 5, 8, 10` �
 совместимые с одновременной полосой по запасам IDF1 и RFP. Неполная сетка
 получает статус `incomplete_grid`. [Правила анализа](docs/hypotheses.md)
 
-### Поправка Holm
+#### Поправка Holm
 
 ```bash
 uv run --locked sort-gap-study adjust-holm \
@@ -141,7 +186,7 @@ uv run --locked sort-gap-study adjust-holm \
 допустимых длин H2 и запас RFP. Недоступная проверка сохраняет своё место
 в семействе со статусом `unavailable` и `p=1`.
 
-## Фиксация и проверка итогового протокола
+### Фиксация и проверка итогового протокола
 
 Создайте фиксацию после утверждения параметров и коммита протокола. Обе
 команды требуют чистой рабочей копии. Манифест сохраняется в игнорируемом
@@ -187,4 +232,21 @@ OPENBLAS_NUM_THREADS=1 uv run --locked sort-gap-study run-final \
 Сводки, графики, интервалы и результаты поправки Holm появляются в
 `results/` после завершения всей сетки.
 
-[Отчёт об итоговой оценке](docs/final-results.md) содержит результаты пересчёта и ссылки на таблицы и графики.
+## Цитирование
+
+Если используете результаты исследования, ссылайтесь на рукопись.
+
+```bibtex
+@unpublished{grishko2026sortgap,
+  author = {Гришко, Дмитрий},
+  title  = {Влияние структуры пропусков наблюдений на отслеживание автомобилей в {KITTI Tracking}},
+  year   = {2026},
+  note   = {Рукопись},
+  url    = {https://github.com/TAskMAster339/sort-gap-study/blob/main/docs/article/main.pdf}
+}
+```
+
+Базовый трекер опирается на [SORT](https://doi.org/10.1109/ICIP.2016.7533003).
+Для сравнения использован [OC-SORT](https://openaccess.thecvf.com/content/CVPR2023/html/Cao_Observation-Centric_SORT_Rethinking_SORT_for_Robust_Multi-Object_Tracking_CVPR_2023_paper.html).
+Наблюдения получены из разметки и детекций [KITTI Tracking](https://www.cvlibs.net/datasets/kitti/eval_tracking.php).
+Метрики рассчитаны в [TrackEval](https://github.com/JonathonLuiten/TrackEval).

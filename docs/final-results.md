@@ -126,6 +126,9 @@ FP и FN, а повторное создание трека — ухудшить
 
 ## Артефакты и сверка
 
+Пути ниже указаны относительно корня рабочей копии с распакованными материалами.
+
+- [Материалы итогового прогона на Google Диске](https://drive.google.com/drive/folders/1Yoe2_7tZPSJtJZAaRTqvkyefHuSeXVE8?usp=sharing).
 - Ревизия эксперимента — `d1b6366dcce7a2cf2551032f4908253e47bb08ef`.
   Чистая копия этой ревизии нужна для воспроизведения прогона.
 - Снимок входов и манифест находятся в `runs/final-corrected/inputs/`,
@@ -133,18 +136,18 @@ FP и FN, а повторное создание трека — ухудшить
   `runs/final-corrected/runs/`. Отдельные проверки сохранены в
   `runs/final-corrected-verification/verification.json` и `repeat.json`.
   [Описание проверок](final-verification.md)
-- [Полная таблица метрик](../runs/final-corrected/results/metrics.csv)
-  содержит 40 404 строки, [таблица по видео](../runs/final-corrected/results/summary/by-video.csv) —
-  1 428 строк, [сводная таблица](../runs/final-corrected/results/summary/summary.csv) —
+- Полная таблица метрик (`runs/final-corrected/results/metrics.csv`)
+  содержит 40 404 строки, таблица по видео (`runs/final-corrected/results/summary/by-video.csv`) —
+  1 428 строк, сводная таблица (`runs/final-corrected/results/summary/summary.csv`) —
   102 строки.
-- [График IDF1](../runs/final-corrected/results/summary/idf1-final.png) и
-  [график FP](../runs/final-corrected/results/summary/fp-final.png) построены
+- График IDF1 (`runs/final-corrected/results/summary/idf1-final.png`) и
+  график FP (`runs/final-corrected/results/summary/fp-final.png`) построены
   по сводной таблице. Легенды используют названия адаптированных вариантов.
-- [Результаты H1](../runs/final-corrected/results/h1.json),
-  [результаты H2](../runs/final-corrected/results/h2.json) и
-  [поправка Holm](../runs/final-corrected/results/holm.json) содержат
+- Результаты H1 (`runs/final-corrected/results/h1.json`),
+  результаты H2 (`runs/final-corrected/results/h2.json`) и
+  поправка Holm (`runs/final-corrected/results/holm.json`) содержат
   оценки, интервалы, статусы и значения p.
-- [Прежний итоговый прогон](../runs/final/results/) сохранён для сверки
+- Прежний итоговый прогон (`runs/final/results/`) сохранён для сверки
   с отправленной версией. В текущих выводах использован исправленный
   пересчёт.
 

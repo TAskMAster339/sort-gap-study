@@ -64,6 +64,8 @@ OC-SORT, из них 64 на GT и 121 на Regionlet.
 
 ## Комплект для передачи
 
+Комплект доступен в [папке на Google Диске](https://drive.google.com/drive/folders/1Yoe2_7tZPSJtJZAaRTqvkyefHuSeXVE8?usp=sharing). Начните с файла `START-HERE.md`.
+
 Локальный архив `sort-gap-study-review.tar.zst` содержит снимок входов,
 первичные выходы итоговой сетки, результаты и скрипты двух проверок
 калибровки, исходники в Git bundle и инструкцию `START-HERE.md`.
